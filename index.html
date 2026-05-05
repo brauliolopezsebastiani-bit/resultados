@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Dashboard Resultados ENE-MAR 2025 vs 2026</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { background:#F1F5F9; font-family:Arial,sans-serif; padding:20px; }
+
+    /* LOGIN */
+    #loginScreen {
+      position:fixed; top:0; left:0; width:100%; height:100%;
+      background:linear-gradient(135deg,#1E3A5F,#2563EB);
+      display:flex; align-items:center; justify-content:center; z-index:9999;
+    }
+    .login-box {
+      background:white; border-radius:16px; padding:40px 36px;
+      box-shadow:0 8px 32px rgba(0,0,0,0.2); text-align:center; width:320px;
+    }
+    .login-box h2 { font-size:20px; color:#1E293B; margin-bottom:6px; }
+    .login-box p { font-size:13px; color:#94A3B8; margin-bottom:24px; }
+    .login-box input {
+      width:100%; padding:12px 16px; border:2px solid #E2E8F0; border-radius:10px;
+      font-size:18px; text-align:center; letter-spacing:8px; outline:none;
+      margin-bottom:16px; color:#1E293B;
+    }
+    .login-box input:focus { border-color:#2563EB; }
+    .login-box button {
+      width:100%; padding:12px; background:#2563EB; color:white;
+      border:none; border-radius:10px; font-size:15px; font-weight:bold;
+      cursor:pointer; transition:background 0.2s;
+    }
+    .login-box button:hover { background:#1D4ED8; }
+    .login-error { color:#EF4444; font-size:12px; margin-top:8px; display:none; }
+    .login-icon { font-size:40px; margin-bottom:12px; }
+
+    /* DASHBOARD */
+    #dashboard { display:none; }
+    .header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:10px; }
+    .title { font-size:24px; font-weight:bold; color:#1E293B; }
+    .subtitle { font-size:13px; color:#94A3B8; margin-top:4px; }
+    .btn-group { display:flex; gap:8px; flex-wrap:wrap; }
+    .btn { padding:6px 14px; border-radius:20px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid #CBD5E1; background:white; color:#475569; }
+    .btn.active { background:#2563EB; color:white; border-color:#2563EB; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:20px; }
+    .kpi-card { background:white; border-radius:12px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,0.08); }
+    .kpi-label { font-size:11px; color:#94A3B8; text-transform:uppercase; letter-spacing:0.05em; }
+    .kpi-value { font-size:22px; font-weight:bold; margin:6px 0 2px; }
+    .chart-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:20px; }
+    .card { background:white; border-radius:12px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,0.08); }
+    .card-title { font-size:13px; font-weight:bold; color:#374151; margin-bottom:12px; }
+    canvas { max-height:240px; }
+    table { width:100%; border-collapse:collapse; font-size:12px; }
+    th { background:#F8FAFC; padding:8px; text-align:left; color:#64748B; font-weight:600; }
+    td { padding:8px; border-bottom:1px solid #F1F5F9; }
+    .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; }
+    .total-row { background:#EFF6FF; font-weight:bold; }
+    @media(max-width:700px){ .kpi-grid{grid-template-columns:1fr 1fr;} .chart-grid{grid-template-columns:1fr;} }
+  </style>
+</head>
+<body>
+
+<!-- PANTALLA DE LOGIN -->
+<div id="loginScreen">
+  <div class="login-box">
+    <div class="login-icon">🔒</div>
+    <h2>Dashboard Resultados</h2>
+    <p>Ingresa el PIN para acceder</p>
+    <input type="password" id="pinInput" maxlength="6" placeholder="••••" onkeydown="if(event.key==='Enter') checkPin()" />
+    <button onclick="checkPin()">Ingresar</button>
+    <div class="login-error" id="loginError">❌ PIN incorrecto. Intenta de nuevo.</div>
+  </div>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard">
+  <div class="header">
+    <div>
+      <div class="title">📊 Dashboard de Resultados</div>
+      <div class="subtitle">Enero – Marzo 2025 vs 2026</div>
+    </div>
+    <div class="btn-group" id="btnGroup"></div>
+  </div>
+
+  <div class="kpi-grid" id="kpiGrid"></div>
+
+  <div class="chart-grid">
+    <div class="card">
+      <div class="card-title">Ventas por Mes — 2025 vs 2026</div>
+      <canvas id="chartMes"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-title">Acumulado por Línea — 2025 vs 2026</div>
+      <canvas id="chartLinea"></canvas>
+    </div>
+  </div>
+
+  <div class="chart-grid">
+    <div class="card">
+      <div class="card-title">Composición 2026 por Línea</div>
+      <canvas id="chartPie"></canvas>
+    </div>
+    <div class="card">
+      <div class="card-title">Detalle por Línea — Acumulado</div>
+      <div id="tablaDetalle"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== PIN =====================
+const PIN_CORRECTO = "1234"; // 👈 CAMBIA ESTE PIN
+
+function checkPin() {
+  const input = document.getElementById("pinInput").value;
+  const error = document.getElementById("loginError");
+  if (input === PIN_CORRECTO) {
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("dashboard").style.display = "block";
+    render();
+  } else {
+    error.style.display = "block";
+    document.getElementById("pinInput").value = "";
+    document.getElementById("pinInput").focus();
+  }
+}
+
+// ===================== DATOS =====================
+const rawData = {
+  GENERAL:  { lineas: { Aceros: { e25:951881,e26:1103213,f25:608831,f26:861895,m25:1076995,m26:1095198,a25:2637707,a26:3060306 }, Equipos: { e25:7878680,e26:6770916,f25:3375991,f26:5035875,m25:5608231,m26:5298522,a25:16862902,a26:17105314 }, "Rep. y Sum.": { e25:2162644,e26:1674798,f25:1457829,f26:1290444,m25:1497761,m26:1638752,a25:5118233,a26:4603994 }, Servicios: { e25:274106,e26:165782,f25:175048,f26:225945,m25:201116,m26:269416,a25:650271,a26:661143 } } },
+  AREQUIPA: { lineas: { Aceros: { e25:455614,e26:438684,f25:310882,f26:156369,m25:612057,m26:228252,a25:1378553,a26:823305 }, Equipos: { e25:6166625,e26:2441064,f25:2285050,f26:2057162,m25:4172215,m26:2058799,a25:12623890,a26:6557025 }, "Rep. y Sum.": { e25:932032,e26:703788,f25:714226,f26:367820,m25:711554,m26:570998,a25:2357812,a26:1642605 }, Servicios: { e25:158556,e26:63337,f25:105414,f26:129861,m25:115592,m26:133993,a25:379562,a26:327191 } } },
+  LIMA:     { lineas: { Aceros: { e25:167175,e26:206196,f25:133056,f26:182851,m25:182817,m26:245665,a25:483048,a26:634712 }, Equipos: { e25:535126,e26:717327,f25:1458,f26:68111,m25:29168,m26:720016,a25:565752,a26:1505454 }, "Rep. y Sum.": { e25:334796,e26:415172,f25:208234,f26:309255,m25:197124,m26:335129,a25:740153,a26:1059556 }, Servicios: { e25:5101,e26:6312,f25:5361,f26:4154,m25:8743,m26:16302,a25:19205,a26:26768 } } },
+  CHALA:    { lineas: { Aceros: { e25:83307,e26:206653,f25:43865,f26:191535,m25:38130,m26:257722,a25:165302,a26:655910 }, Equipos: { e25:26070,e26:105363,f25:3179,f26:350816,m25:0,m26:951147,a25:29249,a26:1407326 }, "Rep. y Sum.": { e25:147055,e26:189576,f25:133961,f26:127704,m25:129531,m26:276295,a25:410547,a26:593575 }, Servicios: { e25:23900,e26:62725,f25:21653,f26:23534,m25:18106,m26:40035,a25:63660,a26:126294 } } },
+  TRUJILLO: { lineas: { Aceros: { e25:17450,e26:63005,f25:2426,f26:1181,m25:46227,m26:27027,a25:66103,a26:91213 }, Equipos: { e25:196535,e26:339402,f25:684642,f26:122718,m25:459811,m26:48939,a25:1340988,a26:511059 }, "Rep. y Sum.": { e25:259416,e26:128037,f25:89987,f26:125523,m25:45473,m26:180751,a25:394876,a26:434311 }, Servicios: { e25:6042,e26:2351,f25:1116,f26:11924,m25:1525,m26:40033,a25:8683,a26:54308 } } },
+  JULIACA:  { lineas: { Aceros: { e25:137882,e26:90501,f25:61949,f26:228272,m25:106241,m26:178037,a25:306072,a26:496809 }, Equipos: { e25:15009,e26:110604,f25:150651,f26:140871,m25:0,m26:246066,a25:165660,a26:497541 }, "Rep. y Sum.": { e25:17684,e26:34258,f25:31617,f26:38480,m25:17055,m26:41997,a25:66357,a26:114735 }, Servicios: { e25:4200,e26:7848,f25:2745,f26:5139,m25:1327,m26:8473,a25:8273,a26:21460 } } },
+  SECOCHA:  { lineas: { Aceros: { e25:2885,e26:24914,f25:0,f26:49790,m25:0,m26:69028,a25:2885,a26:143732 }, Equipos: { e25:0,e26:2394799,f25:0,f26:1451787,m25:101714,m26:431249,a25:101714,a26:4277836 }, "Rep. y Sum.": { e25:391444,e26:155830,f25:245337,f26:221589,m25:311676,m26:161665,a25:948456,a26:539084 }, Servicios: { e25:46810,e26:9312,f25:23621,f26:42865,m25:34732,m26:8201,a25:105163,a26:60379 } } },
+  NASCA:    { lineas: { Aceros: { e25:87567,e26:73260,f25:56654,f26:51898,m25:91523,m26:89468,a25:235744,a26:214626 }, Equipos: { e25:939315,e26:662357,f25:251011,f26:844410,m25:848503,m26:842307,a25:2038829,a26:2349074 }, "Rep. y Sum.": { e25:80217,e26:48138,f25:34468,f26:100073,m25:85348,m26:71917,a25:200032,a26:220129 }, Servicios: { e25:29497,e26:13897,f25:15139,f26:8469,m25:21090,m26:22378,a25:65726,a26:44744 } } },
+};
+
+const COLORS = ["#3B82F6","#F59E0B","#10B981","#8B5CF6"];
+const REGIONES = Object.keys(rawData);
+let currentRegion = "GENERAL";
+let chartMes, chartLinea, chartPie;
+
+const fmt = v => v >= 1e6 ? `S/ ${(v/1e6).toFixed(1)}M` : v >= 1e3 ? `S/ ${(v/1e3).toFixed(0)}K` : `S/ ${Math.round(v)}`;
+const pct = v => `${(v*100).toFixed(1)}%`;
+
+const btnGroup = document.getElementById("btnGroup");
+REGIONES.forEach(r => {
+  const btn = document.createElement("button");
+  btn.className = "btn" + (r === currentRegion ? " active" : "");
+  btn.textContent = r;
+  btn.onclick = () => { currentRegion = r; render(); };
+  btnGroup.appendChild(btn);
+});
+
+function render() {
+  document.querySelectorAll(".btn").forEach(b => {
+    b.className = "btn" + (b.textContent === currentRegion ? " active" : "");
+  });
+
+  const d = rawData[currentRegion];
+  const lineas = Object.keys(d.lineas);
+  const totalAcu25 = lineas.reduce((s,l) => s + d.lineas[l].a25, 0);
+  const totalAcu26 = lineas.reduce((s,l) => s + d.lineas[l].a26, 0);
+  const crec = (totalAcu26 - totalAcu25) / totalAcu25;
+
+  const kpis = [
+    { label:"Total 2025 (Acum.)", value:fmt(totalAcu25), color:"#6B7280" },
+    { label:"Total 2026 (Acum.)", value:fmt(totalAcu26), color:"#2563EB" },
+    { label:"Crecimiento", value:pct(crec), color:crec>=0?"#10B981":"#EF4444" },
+    { label:"Estado General", value:crec>=0?"✔ Superado":"✖ No Superado", color:crec>=0?"#10B981":"#EF4444" },
+  ];
+  document.getElementById("kpiGrid").innerHTML = kpis.map(k => `
+    <div class="kpi-card" style="border-left:4px solid ${k.color}">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value" style="color:${k.color}">${k.value}</div>
+    </div>`).join("");
+
+  const mesDat = {
+    labels: ["Ene","Feb","Mar"],
+    datasets: [
+      { label:"2025", backgroundColor:"#94A3B8", data: ["e25","f25","m25"].map(k => lineas.reduce((s,l)=>s+d.lineas[l][k],0)) },
+      { label:"2026", backgroundColor:"#2563EB", data: ["e26","f26","m26"].map(k => lineas.reduce((s,l)=>s+d.lineas[l][k],0)) },
+    ]
+  };
+  if (chartMes) chartMes.destroy();
+  chartMes = new Chart(document.getElementById("chartMes"), {
+    type:"bar", data: mesDat,
+    options:{ responsive:true, plugins:{ legend:{position:"bottom"}, tooltip:{ callbacks:{ label: ctx => fmt(ctx.raw) } } },
+      scales:{ y:{ ticks:{ callback: v => `${(v/1e6).toFixed(1)}M` } } } }
+  });
+
+  const lineaDat = {
+    labels: lineas,
+    datasets: [
+      { label:"2025", backgroundColor:"#94A3B8", data: lineas.map(l=>d.lineas[l].a25) },
+      { label:"2026", backgroundColor:"#2563EB", data: lineas.map(l=>d.lineas[l].a26) },
+    ]
+  };
+  if (chartLinea) chartLinea.destroy();
+  chartLinea = new Chart(document.getElementById("chartLinea"), {
+    type:"bar", data: lineaDat,
+    options:{ indexAxis:"y", responsive:true, plugins:{ legend:{position:"bottom"}, tooltip:{ callbacks:{ label: ctx => fmt(ctx.raw) } } },
+      scales:{ x:{ ticks:{ callback: v => `${(v/1e6).toFixed(1)}M` } } } }
+  });
+
+  const pieDat = {
+    labels: lineas,
+    datasets:[{ data: lineas.map(l=>d.lineas[l].a26), backgroundColor: COLORS }]
+  };
+  if (chartPie) chartPie.destroy();
+  chartPie = new Chart(document.getElementById("chartPie"), {
+    type:"doughnut", data: pieDat,
+    options:{ responsive:true, plugins:{ legend:{position:"bottom"}, tooltip:{ callbacks:{ label: ctx => `${ctx.label}: ${fmt(ctx.raw)}` } } } }
+  });
+
+  const lineaRows = lineas.map((l,i) => {
+    const c = (d.lineas[l].a26 - d.lineas[l].a25) / (d.lineas[l].a25 || 1);
+    return `<tr>
+      <td><span class="dot" style="background:${COLORS[i]}"></span>${l}</td>
+      <td style="color:#94A3B8">${fmt(d.lineas[l].a25)}</td>
+      <td style="font-weight:600">${fmt(d.lineas[l].a26)}</td>
+      <td style="font-weight:bold;color:${c>=0?"#10B981":"#EF4444"}">${pct(c)}</td>
+      <td style="text-align:center">${c>=0?"✔":"✖"}</td>
+    </tr>`;
+  }).join("");
+
+  document.getElementById("tablaDetalle").innerHTML = `
+    <table>
+      <thead><tr><th>Línea</th><th>2025</th><th>2026</th><th>Crec.</th><th>Estado</th></tr></thead>
+      <tbody>
+        ${lineaRows}
+        <tr class="total-row">
+          <td>TOTAL</td>
+          <td style="color:#94A3B8">${fmt(totalAcu25)}</td>
+          <td style="color:#2563EB">${fmt(totalAcu26)}</td>
+          <td style="color:${crec>=0?"#10B981":"#EF4444"}">${pct(crec)}</td>
+          <td style="text-align:center">${crec>=0?"✔":"✖"}</td>
+        </tr>
+      </tbody>
+    </table>`;
+}
+</script>
+</body>
+</html>
